@@ -13,6 +13,7 @@ import { Floor } from './Environment/Floor.jsx';
 import { GlobalStage } from './Models/GlobalStage.jsx';
 import { Monitor } from './Models/Monitor.jsx';
 import { LoadingBridge } from './effects/LoadingBridge.jsx';
+import { ProjectParticles } from './effects/ProjectParticles.jsx';
 
 /**
  * @file Scene. The complete 3D environment, including the WebGL
@@ -86,6 +87,9 @@ export function Scene() {
         <Floor />
         <GlobalStage />
         <Monitor />
+        {/* Atmospheric particle field. Mounted last so additive blending
+            composites cleanly on top of the rest of the scene. */}
+        <ProjectParticles />
         <Preload all />
       </Suspense>
 
