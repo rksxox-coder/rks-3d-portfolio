@@ -48,7 +48,8 @@ rks-3d-portfolio/
     │   │   │   ├── GlobalStage.jsx     # Placeholder: shadow-casting orbiting accents
     │   │   │   └── Monitor.jsx         # 3D monitor + drei <Html transform> portal hosting Dashboard
     │   │   ├── effects/
-    │   │   │   └── LoadingBridge.jsx   # drei useProgress -> loading slice
+    │   │   │   ├── LoadingBridge.jsx    # drei useProgress -> loading slice
+    │   │   │   └── ProjectParticles.jsx # Custom-shader particle field; reacts to gestureData
     │   │   └── index.js                # Barrel
     │   │
     │   └── ui/                 # 2D layer - DOM overlay, never imports three.js
