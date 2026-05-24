@@ -23,6 +23,13 @@ import { VIEWS } from '@utils/constants';
  * regardless of refresh rate, browser tab throttling, or thermal
  * throttling on mobile - every refresh just contributes its share of
  * the same continuous decay curve.
+ *
+ * Mobile preset
+ * -------------
+ * The default monitor preset puts the camera ~1.05 units from a 1.6-
+ * unit-wide screen with a 26-degree FOV. On portrait phones that
+ * crops the screen, so when the perf slice flags `isMobile` we back
+ * off and widen the cone.
  */
 
 /**
@@ -32,18 +39,7 @@ import { VIEWS } from '@utils/constants';
  * @property {number}                   fov       Vertical field of view in degrees.
  */
 
-/**
- * Camera presets per named view. Tweak the framing here without
- * touching the rest of the scene graph.
- *
- *  - GLOBAL: wide, slightly elevated 3/4 view of the workspace.
- *            Generous FOV reads as a "stage" shot.
- *  - MONITOR: directly in front of and parallel to the screen.
- *             Tight FOV minimizes perspective distortion so UI
- *             rendered on the screen stays crisp.
- *
- * @type {Record<import('@utils/constants').ViewName, CameraPreset>}
- */
+/** @type {Record<import('@utils/constants').ViewName, CameraPreset>} */
 const PRESETS = {
   [VIEWS.GLOBAL]: {
     position: [4.8, 3.4, 6.4],
@@ -51,31 +47,44 @@ const PRESETS = {
     fov: 38,
   },
   [VIEWS.MONITOR]: {
-    // The monitor sits at world (0, 1.2, 0) facing +Z. Place the
-    // camera on the same vertical line, just in front of the screen.
     position: [0, 1.2, 1.05],
     lookAt: [0, 1.2, 0],
     fov: 26,
   },
 };
 
-/**
- * How aggressively the camera tracks toward the target preset. Higher
- * values feel snappier; ~4 is a film-y "settle in 0.5s" curve.
- */
+/** Mobile overrides. Only the monitor view changes - the global
+ *  isometric framing already reads fine on portrait viewports. */
+/** @type {Partial<Record<import('@utils/constants').ViewName, CameraPreset>>} */
+const MOBILE_OVERRIDES = {
+  [VIEWS.MONITOR]: {
+    position: [0, 1.2, 1.55],
+    lookAt: [0, 1.2, 0],
+    fov: 36,
+  },
+};
+
+/** How aggressively the camera tracks toward the target preset. */
 const SMOOTHING = 4.0;
 
 /** Squared distance below which the camera is considered "arrived". */
 const ARRIVAL_EPSILON_SQ = 0.0005;
 
 /**
- * Resolve the active preset, falling back to GLOBAL for unknown views
- * so a typo in the store never strands the camera.
+ * Resolve the active preset, applying mobile overrides where defined,
+ * and falling back to GLOBAL for unknown views so a typo in the store
+ * never strands the camera.
  *
  * @param {import('@utils/constants').ViewName} view
+ * @param {boolean} isMobile
  * @returns {CameraPreset}
  */
-const resolvePreset = (view) => PRESETS[view] ?? PRESETS[VIEWS.GLOBAL];
+const resolvePreset = (view, isMobile) => {
+  if (isMobile && MOBILE_OVERRIDES[view]) {
+    return MOBILE_OVERRIDES[view];
+  }
+  return PRESETS[view] ?? PRESETS[VIEWS.GLOBAL];
+};
 
 /**
  * Renders nothing; mutates the Canvas's default camera every frame.
@@ -86,6 +95,7 @@ const resolvePreset = (view) => PRESETS[view] ?? PRESETS[VIEWS.GLOBAL];
 export function CameraController() {
   const camera = useThree((state) => state.camera);
   const currentView = useStore((s) => s.currentView);
+  const isMobile = useStore((s) => s.isMobile);
   const setTransitioning = useStore((s) => s.setTransitioning);
 
   // Reusable scratch state - allocating Vector3 inside useFrame would
@@ -97,7 +107,7 @@ export function CameraController() {
   // On mount, snap directly to the initial preset so the user never
   // sees a frame of "wrong" framing before the lerp kicks in.
   useEffect(() => {
-    const preset = resolvePreset(currentView);
+    const preset = resolvePreset(currentView, isMobile);
     camera.position.set(...preset.position);
     currentLook.current.set(...preset.lookAt);
     if (camera instanceof THREE.PerspectiveCamera) {
@@ -120,7 +130,7 @@ export function CameraController() {
   );
 
   useFrame((_, delta) => {
-    const preset = resolvePreset(currentView);
+    const preset = resolvePreset(currentView, isMobile);
     targetPos.current.set(...preset.position);
     targetLook.current.set(...preset.lookAt);
 
