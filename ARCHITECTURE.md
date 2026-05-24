@@ -34,18 +34,19 @@ rks-3d-portfolio/
 │   └── favicon.svg
 └── src/
     ├── main.jsx                # ReactDOM root, StrictMode, imports global styles
-    ├── App.jsx                 # Composes Canvas + HUDShell + Preloader; wires gesture bridge
+    ├── App.jsx                 # Renders Scene + HUDShell + Preloader; wires gesture bridge
     │
     ├── components/
-    │   ├── three/              # 3D layer - everything that lives inside <Canvas>
-    │   │   ├── Scene.jsx               # Top-level composer (Suspense, Preload, AdaptiveDpr)
+    │   ├── three/              # 3D layer - owns the <Canvas> itself
+    │   │   ├── Scene.jsx               # <Canvas> + tone mapping / shadows / DPR config + composes children
     │   │   ├── Camera/
-    │   │   │   └── CameraRig.jsx       # Reads currentView, damps position/lookAt/fov per frame
+    │   │   │   └── CameraController.jsx # Reads currentView; lerp(position/lookAt/fov) per delta-scaled frame
     │   │   ├── Environment/
-    │   │   │   └── Lighting.jsx        # Ambient + directional + drei Environment IBL
+    │   │   │   ├── Lighting.jsx        # Ambient fill + shadow-casting directional + desk spotlight + IBL
+    │   │   │   └── Floor.jsx           # Receive-shadow plane + ContactShadows + subtle blueprint Grid
     │   │   ├── Models/
-    │   │   │   ├── GlobalStage.jsx     # Placeholder: ground + floating accents
-    │   │   │   └── MonitorPlaceholder.jsx  # Placeholder for the monitor model
+    │   │   │   ├── GlobalStage.jsx     # Placeholder: shadow-casting orbiting accents
+    │   │   │   └── MonitorPlaceholder.jsx  # Placeholder for the monitor model (shadow-casting bezel/stand)
     │   │   ├── effects/
     │   │   │   └── LoadingBridge.jsx   # drei useProgress -> loading slice
     │   │   └── index.js                # Barrel
@@ -134,7 +135,7 @@ type AppState =
 ## Adding a feature
 
 - **New view (e.g. `keyboard`):** add the value to `VIEWS`, add a preset
-  to `CameraRig.PRESETS`, add a button to `TopBar`.
+  to `CameraController.PRESETS`, add a button to `TopBar`.
 - **New gesture source:** write a hook like `useGestureBridge` that
   pushes `{x, y, active}` to `setGesture`. Set `gestureSource` to
   identify the producer.
