@@ -1,5 +1,7 @@
 import { ContactShadows, Grid } from '@react-three/drei';
 
+import { usePerfBudget } from '@hooks/usePerfTier';
+
 /**
  * @file Floor. Three layers stacked at y = 0:
  *
@@ -7,7 +9,8 @@ import { ContactShadows, Grid } from '@react-three/drei';
  *      directional light. This is what visually grounds objects.
  *   2. drei <ContactShadows> - cheap soft AO-style darkening directly
  *      under each object. Compensates for the relatively hard edges
- *      of map-projected shadows from the directional light.
+ *      of map-projected shadows from the directional light. Toggled
+ *      off at the lowest perf tier.
  *   3. drei <Grid> - subtle engineering blueprint look that ties into
  *      the HUD aesthetic. Fades out with distance so it never reads
  *      as a hard horizon line.
@@ -19,6 +22,8 @@ import { ContactShadows, Grid } from '@react-three/drei';
 const FLOOR_Y = 0;
 
 export function Floor() {
+  const { contactShadows } = usePerfBudget();
+
   return (
     <group>
       {/* 1. The shadow receiver. Slightly desaturated so the cyan
@@ -39,17 +44,20 @@ export function Floor() {
 
       {/* 2. Soft contact shadows under whatever is in the scene.
             `frames={1}` bakes once at mount - perfect for our static
-            stage. Bump to `Infinity` if/when the stage starts animating. */}
-      <ContactShadows
-        position={[0, FLOOR_Y + 0.001, 0]}
-        scale={14}
-        resolution={1024}
-        far={4}
-        blur={2.4}
-        opacity={0.55}
-        color="#000000"
-        frames={1}
-      />
+            stage. Off entirely on the lowest tier where the cost
+            outweighs the visual gain on small / low-res viewports. */}
+      {contactShadows ? (
+        <ContactShadows
+          position={[0, FLOOR_Y + 0.001, 0]}
+          scale={14}
+          resolution={1024}
+          far={4}
+          blur={2.4}
+          opacity={0.55}
+          color="#000000"
+          frames={1}
+        />
+      ) : null}
 
       {/* 3. Subtle blueprint grid. `fadeDistance` keeps it from reading
             as a hard horizon line; the cell colors match the HUD accent. */}

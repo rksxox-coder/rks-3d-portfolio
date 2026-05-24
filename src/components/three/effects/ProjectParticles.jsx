@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
 import { useStore } from '@state/useStore';
+import { usePerfBudget } from '@hooks/usePerfTier';
 import { VIEWS } from '@utils/constants';
 
 /**
@@ -143,10 +144,23 @@ const fragmentShader = /* glsl */ `
 /* ------------------------------ component ----------------------------- */
 
 /**
+ * Particle count is sourced from the active perf tier unless the
+ * caller explicitly overrides it. The tier is captured at mount via
+ * `useState` so a runtime demotion doesn't reallocate the buffers
+ * (the visible quality difference isn't worth the GC churn).
+ *
  * @param {Object} [props]
- * @param {number} [props.count=DEFAULT_COUNT]
+ * @param {number} [props.count]   Optional override. Falls back to the
+ *                                 perf budget on mount when omitted.
  */
-export function ProjectParticles({ count = DEFAULT_COUNT } = {}) {
+export function ProjectParticles({ count } = {}) {
+  const budgetCount = usePerfBudget().particleCount;
+  // Latch the count at mount so later tier demotions don't trigger a
+  // (very expensive) BufferGeometry rebuild.
+  const [resolvedCount] = useState(
+    () => count ?? budgetCount ?? DEFAULT_COUNT,
+  );
+
   const pointsRef = useRef(/** @type {THREE.Points | null} */ (null));
   const positionAttrRef = useRef(/** @type {THREE.BufferAttribute | null} */ (null));
 
@@ -154,14 +168,14 @@ export function ProjectParticles({ count = DEFAULT_COUNT } = {}) {
    *     Allocating inside useFrame (or even per render) would defeat
    *     the whole point of a pooled GPU-driven particle system. */
   const buffers = useMemo(() => {
-    const positions = new Float32Array(count * 3);
-    const restPositions = new Float32Array(count * 3);
-    const velocities = new Float32Array(count * 3);
-    const sizes = new Float32Array(count);
-    const seeds = new Float32Array(count);
-    const phases = new Float32Array(count);
+    const positions = new Float32Array(resolvedCount * 3);
+    const restPositions = new Float32Array(resolvedCount * 3);
+    const velocities = new Float32Array(resolvedCount * 3);
+    const sizes = new Float32Array(resolvedCount);
+    const seeds = new Float32Array(resolvedCount);
+    const phases = new Float32Array(resolvedCount);
 
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < resolvedCount; i++) {
       // Cylindrical sampling biased toward the center -> looks like a
       // dense core fading outward, much nicer than uniform-in-box.
       const radius = Math.pow(Math.random(), 1.4) * VOLUME_RADIUS;
@@ -197,7 +211,7 @@ export function ProjectParticles({ count = DEFAULT_COUNT } = {}) {
     }
 
     return { positions, restPositions, velocities, sizes, seeds, phases };
-  }, [count]);
+  }, [resolvedCount]);
 
   /* --- Material uniforms. Stable references so we don't re-upload. */
   const dpr = useThree((state) => state.gl.getPixelRatio());
@@ -279,7 +293,7 @@ export function ProjectParticles({ count = DEFAULT_COUNT } = {}) {
     const attractDt = ATTRACT_FORCE * dt;
     const swirlDt = SWIRL_FORCE * dt;
 
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < resolvedCount; i++) {
       const i3 = i * 3;
 
       // --- Animated rest target: rest position + sine/cosine bob.
