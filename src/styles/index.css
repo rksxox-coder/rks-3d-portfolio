@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    @apply h-full w-full;
+  }
+
+  body {
+    @apply font-display overflow-hidden;
+    /* Disable iOS rubber-band so the canvas owns gestures */
+    overscroll-behavior: none;
+  }
+
+  /* The Canvas should always sit beneath the HUD */
+  canvas {
+    @apply outline-none;
+    touch-action: none;
+  }
+}
+
+@layer components {
+  /* Glass-style HUD panel used across the UI */
+  .hud-panel {
+    @apply rounded-md border border-hud-border bg-hud-panel
+      backdrop-blur-md backdrop-saturate-150
+      shadow-[0_0_0_1px_rgba(124,243,255,0.04),0_8px_32px_-12px_rgba(0,0,0,0.6)];
+  }
+
+  .hud-label {
+    @apply font-mono text-[10px] uppercase tracking-[0.18em] text-hud-dim;
+  }
+
+  .hud-value {
+    @apply font-mono text-xs text-hud-text;
+  }
+
+  /* Subtle horizontal scanline overlay for the HUD */
+  .hud-scanlines::before {
+    content: '';
+    @apply pointer-events-none absolute inset-0 animate-scan;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(124, 243, 255, 0.04) 0px,
+      rgba(124, 243, 255, 0.04) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    mix-blend-mode: screen;
+  }
+}
