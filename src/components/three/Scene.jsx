@@ -11,7 +11,7 @@ import { CameraController } from './Camera/CameraController.jsx';
 import { Lighting } from './Environment/Lighting.jsx';
 import { Floor } from './Environment/Floor.jsx';
 import { GlobalStage } from './Models/GlobalStage.jsx';
-import { MonitorPlaceholder } from './Models/MonitorPlaceholder.jsx';
+import { Monitor } from './Models/Monitor.jsx';
 import { LoadingBridge } from './effects/LoadingBridge.jsx';
 
 /**
@@ -85,7 +85,7 @@ export function Scene() {
         <Lighting />
         <Floor />
         <GlobalStage />
-        <MonitorPlaceholder />
+        <Monitor />
         <Preload all />
       </Suspense>
 

@@ -33,10 +33,15 @@ export default {
           '0%': { transform: 'scale(0.85)', opacity: '0.8' },
           '100%': { transform: 'scale(1.6)', opacity: '0' },
         },
+        caret: {
+          '0%, 49%': { opacity: '1' },
+          '50%, 100%': { opacity: '0' },
+        },
       },
       animation: {
         scan: 'scan 2.4s ease-in-out infinite',
         pulseRing: 'pulseRing 1.6s ease-out infinite',
+        caret: 'caret 1.06s steps(1) infinite',
       },
     },
   },

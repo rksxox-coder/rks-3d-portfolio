@@ -22,6 +22,16 @@
   }
 }
 
+/* drei <Html transform> mounts our dashboard inside this wrapper.
+   Clear browser default margins/padding so the screen surface sits
+   flush, and disable text selection so a stray drag doesn't grab
+   text out of the dashboard during 3D interactions. */
+.monitor-html {
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
 @layer components {
   /* Glass-style HUD panel used across the UI */
   .hud-panel {

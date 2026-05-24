@@ -46,7 +46,7 @@ rks-3d-portfolio/
     │   │   │   └── Floor.jsx           # Receive-shadow plane + ContactShadows + subtle blueprint Grid
     │   │   ├── Models/
     │   │   │   ├── GlobalStage.jsx     # Placeholder: shadow-casting orbiting accents
-    │   │   │   └── MonitorPlaceholder.jsx  # Placeholder for the monitor model (shadow-casting bezel/stand)
+    │   │   │   └── Monitor.jsx         # 3D monitor + drei <Html transform> portal hosting Dashboard
     │   │   ├── effects/
     │   │   │   └── LoadingBridge.jsx   # drei useProgress -> loading slice
     │   │   └── index.js                # Barrel
@@ -58,6 +58,8 @@ rks-3d-portfolio/
     │       │   ├── BottomBar.jsx       # Live readouts (view, project, gesture x/y)
     │       │   ├── CornerBrackets.jsx  # Decorative L-corners
     │       │   └── GestureReticle.jsx  # DOM follower (imperative subscription)
+    │       ├── Dashboard/
+    │       │   └── Dashboard.jsx       # Tailwind dashboard portalled onto the 3D monitor screen
     │       ├── Preloader/
     │       │   └── Preloader.jsx       # Fullscreen loader, gates the experience
     │       ├── ProjectPanel/
@@ -78,7 +80,8 @@ rks-3d-portfolio/
     │       └── projectSlice.js         # activeProject (resolves id|Project|null)
     │
     ├── data/
-    │   ├── projects.js                 # Project typedef + frozen catalog + getProjectById
+    │   ├── projects.js                 # Portfolio Project typedef + frozen catalog + getProjectById
+    │   ├── dashboardProjects.js        # Operational projects shown on the in-scene Dashboard
     │   └── index.js
     │
     ├── utils/
