@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef } from 'react';
-import { Environment } from '@react-three/drei';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useThree } from '@react-three/fiber';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as THREE from 'three';
 
 import { usePerfBudget } from '@hooks/usePerfTier';
@@ -15,22 +16,56 @@ import { usePerfBudget } from '@hooks/usePerfTier';
  *                            monitor live. Adds the "studio over the
  *                            workspace" feel that anchors the scene.
  *
- *   + drei `<Environment />` for image-based reflections on the
- *     monitor bezel and any future metal/glass models.
+ *   + a procedural IBL generated from three.js's bundled
+ *     `RoomEnvironment` for subtle metal reflections on the bezel.
+ *     Generated once on mount with `PMREMGenerator`; ships zero
+ *     network dependency unlike drei's `<Environment preset>` which
+ *     fetches preset HDRIs from a CDN.
  *
  * Performance budget
  * ------------------
- * Shadow map resolution and the IBL `<Environment />` are both read
- * from the perf budget (`usePerfBudget`). The shadow map size is set
- * once at mount (changing it mid-session would force a render-target
- * rebuild) - we key the directional light on the size so the React
- * tree re-mounts cleanly if the tier was demoted before this
- * subtree's first render.
+ * Shadow map resolution and IBL are both read from the perf budget
+ * (`usePerfBudget`). Shadow map size is set once at mount (changing it
+ * mid-session would force a render-target rebuild) - we key the
+ * directional light on the size so the React tree re-mounts cleanly
+ * if the tier was demoted before this subtree's first render.
  */
 
 /** Where the desk model will sit. The spotlight aims slightly above
  *  this so the cone covers both desk surface and the monitor bezel. */
 const DESK_TARGET = /** @type {const} */ ([0, 0.6, 0]);
+
+/**
+ * Procedural IBL. Renders three.js's `RoomEnvironment` (a hand-built
+ * box with emissive lights) into a PMREM-prefiltered cube, sets it as
+ * the scene's `.environment`, and disposes on unmount. Zero network.
+ */
+function ProceduralEnvironment() {
+  const gl = useThree((state) => state.gl);
+  const scene = useThree((state) => state.scene);
+
+  const envTexture = useMemo(() => {
+    const pmrem = new THREE.PMREMGenerator(gl);
+    pmrem.compileEquirectangularShader();
+    const room = new RoomEnvironment(gl);
+    const target = pmrem.fromScene(room, 0.04);
+    pmrem.dispose();
+    return target.texture;
+    // gl is stable for the canvas lifetime; recompute would be wasteful.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useLayoutEffect(() => {
+    const previous = scene.environment;
+    scene.environment = envTexture;
+    return () => {
+      scene.environment = previous;
+      envTexture.dispose();
+    };
+  }, [scene, envTexture]);
+
+  return null;
+}
 
 export function Lighting() {
   const spotRef = useRef(/** @type {THREE.SpotLight | null} */ (null));
@@ -86,10 +121,10 @@ export function Lighting() {
         castShadow={false}
       />
 
-      {/* IBL for subtle reflections on bezels / metal surfaces.
-          Skipped on the lowest tier since the HDRI decode is
-          measurable on cold mobile starts. */}
-      {environmentMap ? <Environment preset="city" /> : null}
+      {/* Procedural IBL for subtle metal reflections on the bezel.
+          Skipped on the lowest tier where the PMREM render is a
+          measurable cold-start cost on mobile GPUs. */}
+      {environmentMap ? <ProceduralEnvironment /> : null}
     </>
   );
 }

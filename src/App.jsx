@@ -39,13 +39,17 @@ export default function App() {
   // MediaPipe / WebRTC hand-tracker without touching consumers.
   useGestureBridge();
 
-  // Bootstrapping fallback: if no loaders register within a short
-  // window, complete the preloader anyway so the experience reveals.
+  // Long-tail safety net: if the lazy Scene chunk never resolves
+  // (offline, blocked CDN, etc.) the LoadingBridge inside the Canvas
+  // never mounts. After 8 seconds we surrender and reveal whatever
+  // WAS able to load - in practice that's the HUD over a black
+  // background, which is at least better than hanging on the
+  // Preloader forever. The ErrorBoundary takes over for crashes.
   useEffect(() => {
     const id = window.setTimeout(() => {
-      const { loadingProgress, markLoaded } = useStore.getState();
-      if (loadingProgress < 1) markLoaded();
-    }, 1500);
+      const state = useStore.getState();
+      if (!state.isLoaded) state.markLoaded();
+    }, 8000);
     return () => window.clearTimeout(id);
   }, []);
 

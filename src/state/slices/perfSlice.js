@@ -77,11 +77,14 @@ export const createPerfSlice = (set, get) => ({
       }
       return;
     }
-    const { perfTier, perfTierLocked } = get();
+    const { perfTier } = get();
+    if (perfTier === tier) return;
 
-    // Runtime monitor: only ever demote, and lock the tier afterward.
+    // Runtime monitor: only ever demote, and lock the tier afterward
+    // so a manual call can't accidentally promote back. Crucially we
+    // do NOT short-circuit on `perfTierLocked` here - that would block
+    // chained demotions like high -> medium -> low.
     if (opts?.fromMonitor) {
-      if (perfTierLocked) return;
       const currentRank = PERF_TIER_ORDER.indexOf(perfTier);
       const nextRank = PERF_TIER_ORDER.indexOf(tier);
       if (nextRank >= currentRank) return; // would be a promotion
@@ -97,8 +100,15 @@ export const createPerfSlice = (set, get) => ({
       return;
     }
 
-    // Manual / mount-time path: free to set anything.
-    if (perfTier === tier) return;
+    // Manual / mount-time path: anything goes UNLESS the runtime
+    // monitor has already locked the tier, in which case we only
+    // accept further demotions.
+    const { perfTierLocked } = get();
+    if (perfTierLocked) {
+      const currentRank = PERF_TIER_ORDER.indexOf(perfTier);
+      const nextRank = PERF_TIER_ORDER.indexOf(tier);
+      if (nextRank >= currentRank) return;
+    }
     set(
       { perfTier: tier, perfBudget: budgetFor(tier) },
       false,
