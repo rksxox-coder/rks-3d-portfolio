@@ -5,3 +5,4 @@ export { CornerBrackets } from './HUD/CornerBrackets.jsx';
 export { GestureReticle } from './HUD/GestureReticle.jsx';
 export { Preloader } from './Preloader/Preloader.jsx';
 export { ProjectPanel } from './ProjectPanel/ProjectPanel.jsx';
+export { Dashboard } from './Dashboard/Dashboard.jsx';
