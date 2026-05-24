@@ -1,6 +1,5 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 
-import { Scene } from '@three/Scene.jsx';
 import { HUDShell } from '@ui/HUD/HUDShell.jsx';
 import { Preloader } from '@ui/Preloader/Preloader.jsx';
 import { ErrorBoundary } from '@ui/ErrorBoundary.jsx';
@@ -9,14 +8,26 @@ import { useGestureBridge } from '@hooks/useGestureBridge';
 import { useStore } from '@state/useStore';
 
 /**
+ * Lazy-load the entire 3D bundle. The Preloader paints immediately on
+ * cold start while the WebGL chunk is fetched in the background; the
+ * <Suspense> boundary below catches the dynamic import.
+ *
+ * This is what makes the React Suspense boundary do real work: the
+ * in-Canvas Suspense (inside Scene) gates *asset* streaming; the outer
+ * Suspense gates the *bundle* loading itself.
+ */
+const Scene = lazy(() =>
+  import('@three/Scene.jsx').then((m) => ({ default: m.Scene })),
+);
+
+/**
  * Root application component.
  *
  * Composition (top -> bottom in z-order):
  *   1. Preloader (z-50)  - fades out once `isLoaded` flips.
  *   2. HUDShell  (z-10)  - 2D Tailwind overlay (top/bottom bars,
  *                          project panel, gesture reticle).
- *   3. Scene     (z-0)   - the entire WebGL stack, including the
- *                          <Canvas> itself, lives here.
+ *   3. Scene     (z-0)   - the entire WebGL stack, lazy-loaded.
  *
  * Side effects:
  *   - Initializes the default gesture producer (pointer -> store).
@@ -34,15 +45,19 @@ export default function App() {
     const id = window.setTimeout(() => {
       const { loadingProgress, markLoaded } = useStore.getState();
       if (loadingProgress < 1) markLoaded();
-    }, 1200);
+    }, 1500);
     return () => window.clearTimeout(id);
   }, []);
 
   return (
     <ErrorBoundary>
       <main className="relative h-full w-full overflow-hidden bg-hud-bg">
-        {/* WebGL layer (Canvas + everything inside it). */}
-        <Scene />
+        {/* WebGL layer (Canvas + everything inside it).
+            Suspense `fallback={null}` because the Preloader already
+            owns the visual fallback. */}
+        <Suspense fallback={null}>
+          <Scene />
+        </Suspense>
 
         {/* 2D HUD overlay */}
         <HUDShell />

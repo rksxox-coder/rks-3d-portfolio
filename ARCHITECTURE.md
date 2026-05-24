@@ -16,8 +16,12 @@
    subscribers stay narrow and re-renders stay cheap.
 4. **High-frequency producers bypass React.** Gesture / loader streams
    arrive at 60–120 Hz. Consumers that don't need React reconciliation
-   (e.g. the gesture reticle) subscribe imperatively via `useStore.subscribe`.
-5. **JSDoc everywhere.** This is a JS codebase, but every public surface
+   (e.g. the gesture reticle, the particle frame loop) subscribe
+   imperatively via `useStore.subscribe`.
+5. **Performance budgets are data.** A `perfTier` slice + `PERF_TIERS`
+   constant table drive shadow-map resolution, particle count, and
+   contact-shadow rendering. Adding a new device class is a one-file change.
+6. **JSDoc everywhere.** This is a JS codebase, but every public surface
    carries a typedef so editors give the same DX as TypeScript would.
 
 ## Directory layout
@@ -27,29 +31,30 @@ rks-3d-portfolio/
 ├── index.html
 ├── package.json
 ├── vite.config.js              # Path aliases: @/, @three, @ui, @hooks, @state, @data, @utils
-├── tailwind.config.js          # HUD palette, fonts, scan/pulseRing keyframes
+├── tailwind.config.js          # HUD palette, fonts, scan/pulseRing/caret keyframes
 ├── postcss.config.js
 ├── jsconfig.json               # Mirrors vite aliases for editor IntelliSense
 ├── public/
 │   └── favicon.svg
 └── src/
     ├── main.jsx                # ReactDOM root, StrictMode, imports global styles
-    ├── App.jsx                 # Renders Scene + HUDShell + Preloader; wires gesture bridge
+    ├── App.jsx                 # Lazy-loads Scene; mounts HUDShell + Preloader; wires gesture bridge
     │
     ├── components/
     │   ├── three/              # 3D layer - owns the <Canvas> itself
-    │   │   ├── Scene.jsx               # <Canvas> + tone mapping / shadows / DPR config + composes children
+    │   │   ├── Scene.jsx               # <Canvas> + tone mapping / shadows / DPR + composes children
     │   │   ├── Camera/
     │   │   │   └── CameraController.jsx # Reads currentView; lerp(position/lookAt/fov) per delta-scaled frame
     │   │   ├── Environment/
-    │   │   │   ├── Lighting.jsx        # Ambient fill + shadow-casting directional + desk spotlight + IBL
-    │   │   │   └── Floor.jsx           # Receive-shadow plane + ContactShadows + subtle blueprint Grid
+    │   │   │   ├── Lighting.jsx        # Ambient + shadow-casting directional + desk spotlight + IBL (tier-aware)
+    │   │   │   └── Floor.jsx           # Receive-shadow plane + tier-gated ContactShadows + blueprint Grid
     │   │   ├── Models/
     │   │   │   ├── GlobalStage.jsx     # Placeholder: shadow-casting orbiting accents
     │   │   │   └── Monitor.jsx         # 3D monitor + drei <Html transform> portal hosting Dashboard
     │   │   ├── effects/
-    │   │   │   ├── LoadingBridge.jsx    # drei useProgress -> loading slice
-    │   │   │   └── ProjectParticles.jsx # Custom-shader particle field; reacts to gestureData
+    │   │   │   ├── LoadingBridge.jsx     # drei useProgress -> loading slice
+    │   │   │   ├── PerformanceGuard.jsx  # Mount-time tier pick + drei <PerformanceMonitor> demotion
+    │   │   │   └── ProjectParticles.jsx  # Custom-shader field; reacts to gestureData; tier-sized count
     │   │   └── index.js                # Barrel
     │   │
     │   └── ui/                 # 2D layer - DOM overlay, never imports three.js
@@ -62,7 +67,7 @@ rks-3d-portfolio/
     │       ├── Dashboard/
     │       │   └── Dashboard.jsx       # Tailwind dashboard portalled onto the 3D monitor screen
     │       ├── Preloader/
-    │       │   └── Preloader.jsx       # Fullscreen loader, gates the experience
+    │       │   └── Preloader.jsx       # Cinematic overlay; useProgress + isLoaded; two-stage fade
     │       ├── ProjectPanel/
     │       │   └── ProjectPanel.jsx    # Slide-in panel for activeProject
     │       ├── ErrorBoundary.jsx       # Last-resort runtime safety net
@@ -70,6 +75,7 @@ rks-3d-portfolio/
     │
     ├── hooks/
     │   ├── useGestureBridge.js         # Default pointer producer for the gesture bus
+    │   ├── usePerfTier.js              # Convenience selectors over the perf slice
     │   └── useViewTransition.js        # Memoized view-switch API for HUD buttons
     │
     ├── state/
@@ -78,7 +84,8 @@ rks-3d-portfolio/
     │       ├── viewSlice.js            # currentView, isTransitioning, setView, toggleView
     │       ├── loadingSlice.js         # loadingProgress, isLoaded, loadingMessage
     │       ├── gestureSlice.js         # gestureData {x, y, active}, gestureSource
-    │       └── projectSlice.js         # activeProject (resolves id|Project|null)
+    │       ├── projectSlice.js         # activeProject (resolves id|Project|null)
+    │       └── perfSlice.js            # perfTier, perfBudget, isMobile, demote-only setter
     │
     ├── data/
     │   ├── projects.js                 # Portfolio Project typedef + frozen catalog + getProjectById
@@ -86,11 +93,11 @@ rks-3d-portfolio/
     │   └── index.js
     │
     ├── utils/
-    │   ├── constants.js                # VIEWS, LOADING, GESTURE_DEFAULT (shared 3D <-> HUD)
+    │   ├── constants.js                # VIEWS, LOADING, GESTURE_DEFAULT, MOBILE_BREAKPOINT_PX, PERF_TIERS
     │   └── math.js                     # clamp, lerp, damp (frame-rate-independent)
     │
     └── styles/
-        └── index.css                   # Tailwind layers + .hud-panel / .hud-scanlines
+        └── index.css                   # Tailwind layers + .hud-panel / .hud-scanlines / .monitor-html
 ```
 
 ## State shape
@@ -119,21 +126,42 @@ type AppState =
   & { activeProject: Project | null;
       projects: readonly Project[];
       setActiveProject(idOrProject | null): void;
-      clearActiveProject(): void; };
+      clearActiveProject(): void; }
+  // perfSlice
+  & { perfTier: 'high' | 'medium' | 'low';
+      perfBudget: { shadowMapSize, contactShadows, environmentMap, particleCount, maxDpr };
+      isMobile: boolean;
+      perfTierLocked: boolean;
+      setPerfTier(t, opts?: { fromMonitor?: boolean }): void;
+      setIsMobile(b): void; resetPerf(): void; };
 ```
 
-## Data flow
+## Boot sequence
 
 ```
-         producer                 store                consumer
-  ┌─────────────────┐    set    ┌────────┐   subscribe ┌─────────────┐
-  │ pointer / hand  │ ────────▶ │        │ ──────────▶ │ HUD modules │
-  │ MediaPipe / OSC │           │  Zustand│             │ (React)     │
-  └─────────────────┘           │  slices │             ├─────────────┤
-                                │        │ subscribe   │ R3F frame   │
-  ┌─────────────────┐    set    │        │ ──────────▶ │ loops       │
-  │ drei useProgress│ ────────▶ │        │             │ (no rerender)│
-  └─────────────────┘           └────────┘             └─────────────┘
+  ┌──────────────────────────────────────────────────────┐
+  │ main.jsx -> App.jsx                                  │
+  │   Preloader paints immediately (overlay)             │
+  │   <Suspense><Scene /></Suspense>  // chunk fetching  │
+  └─────────────────┬────────────────────────────────────┘
+                    │ Scene chunk arrives
+                    ▼
+  ┌──────────────────────────────────────────────────────┐
+  │ <Canvas>                                             │
+  │   <PerformanceGuard>                                 │
+  │     mount: pick tier from size + DPR + cores         │
+  │     drei <PerformanceMonitor> watches fps            │
+  │   <Suspense> -> Lighting / Floor / Monitor / ...     │
+  │   LoadingBridge: drei useProgress -> loadingSlice    │
+  └─────────────────┬────────────────────────────────────┘
+                    │ progress hits 100 (or 1.5s safety net)
+                    ▼
+  ┌──────────────────────────────────────────────────────┐
+  │ Preloader fades:                                     │
+  │   stage 1: content slides up + fades (500ms)         │
+  │   stage 2: backdrop fades (400ms)                    │
+  │   unmounts                                           │
+  └──────────────────────────────────────────────────────┘
 ```
 
 ## Adding a feature
@@ -143,5 +171,8 @@ type AppState =
 - **New gesture source:** write a hook like `useGestureBridge` that
   pushes `{x, y, active}` to `setGesture`. Set `gestureSource` to
   identify the producer.
+- **New perf tier (e.g. `ultra` for desktop GPUs):** add an entry to
+  `PERF_TIERS` and to `PERF_TIER_ORDER`. Update `PerformanceGuard`'s
+  mount-time heuristic if you want it picked automatically.
 - **New global state:** create a slice in `state/slices/`, compose it in
   `useStore.js`, export its selectors from the same file.

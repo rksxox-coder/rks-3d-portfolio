@@ -6,6 +6,7 @@ import { createViewSlice } from './slices/viewSlice.js';
 import { createLoadingSlice } from './slices/loadingSlice.js';
 import { createGestureSlice } from './slices/gestureSlice.js';
 import { createProjectSlice } from './slices/projectSlice.js';
+import { createPerfSlice } from './slices/perfSlice.js';
 
 /**
  * @file Root Zustand store. Composes the four feature slices into a
@@ -28,15 +29,16 @@ import { createProjectSlice } from './slices/projectSlice.js';
  */
 
 /**
- * @typedef {import('./slices/viewSlice.js').ViewSlice}     ViewSlice
+ * @typedef {import('./slices/viewSlice.js').ViewSlice}        ViewSlice
  * @typedef {import('./slices/loadingSlice.js').LoadingSlice}  LoadingSlice
  * @typedef {import('./slices/gestureSlice.js').GestureSlice}  GestureSlice
  * @typedef {import('./slices/projectSlice.js').ProjectSlice}  ProjectSlice
+ * @typedef {import('./slices/perfSlice.js').PerfSlice}        PerfSlice
  */
 
 /**
  * The aggregate shape of the global store - the union of every slice.
- * @typedef {ViewSlice & LoadingSlice & GestureSlice & ProjectSlice} AppState
+ * @typedef {ViewSlice & LoadingSlice & GestureSlice & ProjectSlice & PerfSlice} AppState
  */
 
 /**
@@ -59,6 +61,7 @@ export const useStore = create()(
       ...createLoadingSlice(set, get, store),
       ...createGestureSlice(set, get, store),
       ...createProjectSlice(set, get, store),
+      ...createPerfSlice(set, get, store),
     })),
     {
       name: 'rks-3d-portfolio',
@@ -105,3 +108,9 @@ export {
   selectActiveProject,
   selectProjects,
 } from './slices/projectSlice.js';
+
+export {
+  selectPerfTier,
+  selectPerfBudget,
+  selectIsMobile,
+} from './slices/perfSlice.js';
